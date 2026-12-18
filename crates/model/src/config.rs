@@ -22,7 +22,7 @@ pub const BASE_URL: &str = "OPENDIVE_BASE_URL";
 /// The key for the server at [`BASE_URL`], if it wants one.
 pub const API_KEY: &str = "OPENDIVE_API_KEY";
 
-/// Written in settings as `openrouter`, `openai`, `chatgpt`, `ollama` or `server`.
+/// Written in settings as `openrouter`, `openai`, `chatgpt`, `claude`, `ollama` or `server`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
@@ -31,6 +31,9 @@ pub enum Provider {
     /// The person's ChatGPT subscription, asked through their own Codex: see [`crate::codex`].
     /// It has no address and no key, so no [`Config`] is ever made for it.
     ChatGpt,
+    /// The person's Claude subscription, asked through their own Claude Code: see [`crate::claude`].
+    /// Like ChatGPT, it has no address and no key, so no [`Config`] is ever made for it.
+    Claude,
     /// A model on this computer, asked through Ollama: see [`crate::ollama`]. It has no key and its
     /// address is known, so no [`Config`] is made for it either.
     Ollama,
@@ -46,6 +49,7 @@ impl Provider {
             Self::OpenRouter => "openrouter",
             Self::OpenAi => "openai",
             Self::ChatGpt => "chatgpt",
+            Self::Claude => "claude",
             Self::Ollama => "ollama",
             Self::Other => "server",
         }
@@ -56,7 +60,7 @@ impl Provider {
         match self {
             Self::OpenRouter => "OPENROUTER_API_KEY",
             Self::OpenAi => "OPENAI_API_KEY",
-            Self::ChatGpt | Self::Ollama => "",
+            Self::ChatGpt | Self::Claude | Self::Ollama => "",
             Self::Other => API_KEY,
         }
     }
@@ -65,7 +69,7 @@ impl Provider {
         match self {
             Self::OpenRouter => "https://openrouter.ai/api/v1",
             Self::OpenAi => "https://api.openai.com/v1",
-            Self::ChatGpt | Self::Ollama | Self::Other => "",
+            Self::ChatGpt | Self::Claude | Self::Ollama | Self::Other => "",
         }
     }
 
@@ -74,7 +78,7 @@ impl Provider {
         match self {
             Self::OpenRouter => Some("openai/gpt-6.2-sol"),
             Self::OpenAi => Some("gpt-6.2-sol"),
-            Self::ChatGpt | Self::Ollama | Self::Other => None,
+            Self::ChatGpt | Self::Claude | Self::Ollama | Self::Other => None,
         }
     }
 
@@ -83,7 +87,7 @@ impl Provider {
         match self {
             Self::OpenRouter => Some("openai/whisper-large-v3"),
             Self::OpenAi => Some("gpt-transcribe"),
-            Self::ChatGpt | Self::Ollama | Self::Other => None,
+            Self::ChatGpt | Self::Claude | Self::Ollama | Self::Other => None,
         }
     }
 
@@ -150,6 +154,7 @@ impl Config {
     pub fn from_settings(settings: &Settings) -> Result<Self, ModelError> {
         match settings.provider {
             Provider::ChatGpt => Err(ModelError::NotSetUp("A ChatGPT subscription has no key to ask with.".into())),
+            Provider::Claude => Err(ModelError::NotSetUp("A Claude subscription has no key to ask with.".into())),
             Provider::Ollama => Err(ModelError::NotSetUp("Ollama is asked in its own way.".into())),
             _ => Self::from_env(|name| settings.var(name)),
         }

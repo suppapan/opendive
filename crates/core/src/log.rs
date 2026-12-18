@@ -129,6 +129,7 @@ pub fn model(error: &ModelError) -> String {
         | ModelError::Blank
         | ModelError::NoVoice(_)
         | ModelError::Codex(_)
+        | ModelError::Claude(_)
         | ModelError::Stopped => reason(&error.to_string()),
     }
 }

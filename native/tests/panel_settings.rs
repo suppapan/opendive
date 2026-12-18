@@ -2,7 +2,7 @@ mod common;
 
 use common::{open, start, strings};
 use opendive_core::Ending;
-use opendive_native::desktop::{CodexState, Offered, OllamaState, Provider, Saved, Spent};
+use opendive_native::desktop::{ClaudeState, CodexState, Offered, OllamaState, Provider, Saved, Spent};
 use opendive_native::fakes::FakeDesktop;
 use opendive_native::model_settings::{CUSTOM, Said};
 use opendive_native::panel::Page;
@@ -388,6 +388,105 @@ fn leaves_an_answer_from_codex_that_comes_once_another_provider_is_chosen() {
     window.on_model_page(|page| page.choose_provider(Provider::ChatGpt));
 
     assert_eq!(status(&window), "Looking for Codex…");
+}
+
+// For a Claude subscription.
+
+fn claude_ready() -> ClaudeState {
+    ClaudeState::Ready {
+        models: opendive_model::claude::offered(),
+    }
+}
+
+fn with_claude(state: Option<ClaudeState>) -> FakeDesktop {
+    let desktop = FakeDesktop::default();
+    *desktop.claude.borrow_mut() = state;
+    desktop
+}
+
+#[test]
+fn claude_asks_for_no_key_and_says_where_the_pictures_and_the_voice_go() {
+    let mut window = start(with_claude(Some(claude_ready())));
+
+    choose(&mut window, Provider::Claude);
+
+    let page = window.model_page();
+    assert!(!page.asks_key());
+    assert!(!page.asks_address());
+    assert!(page.has_model());
+    assert_eq!(status(&window), "Signed in to Claude Code with your Claude account. No key needed.");
+    let (note, _) = page.note();
+    assert!(note.contains("go to Anthropic through Claude Code"));
+    assert!(note.contains("Your voice is transcribed on this computer."));
+    assert_eq!(page.spent(), None);
+}
+
+#[test]
+fn asks_claude_code_only_once_its_provider_is_chosen_and_cannot_be_saved_until_it_answers() {
+    let mut window = start(with_claude(None));
+    window.press_model();
+    assert!(window.sent("claudeState").is_empty());
+
+    window.on_model_page(|page| page.choose_provider(Provider::Claude));
+
+    assert_eq!(window.sent("claudeState"), strings(&["claudeState"]));
+    assert_eq!(status(&window), "Looking for Claude Code…");
+    assert!(!window.model_page().ready());
+}
+
+#[test]
+fn says_what_to_do_when_claude_code_is_not_ready_and_looks_again_when_asked() {
+    let mut window = start(with_claude(Some(ClaudeState::Missing)));
+    choose(&mut window, Provider::Claude);
+    assert!(status(&window).contains("npm install -g @anthropic-ai/claude-code"));
+    assert!(!window.model_page().ready());
+
+    let check = |window: &mut common::Window, state: ClaudeState| {
+        *window.desktop.claude.borrow_mut() = Some(state);
+        window.on_model_page(|page| page.check_again());
+    };
+
+    check(&mut window, ClaudeState::SignedOut);
+    assert!(status(&window).contains("isn't signed in"));
+    assert!(status(&window).contains("claude auth login"));
+
+    check(&mut window, ClaudeState::OtherAccount);
+    assert!(status(&window).contains("billed by use"));
+    assert!(!window.model_page().ready());
+
+    check(&mut window, claude_ready());
+    assert!(!window.model_page().program().unwrap().check_again);
+    assert!(window.model_page().ready());
+}
+
+#[test]
+fn offers_claude_code_s_models_and_saves_the_one_picked() {
+    let mut window = start(with_claude(Some(claude_ready())));
+    choose(&mut window, Provider::Claude);
+    let labels: Vec<String> = window.model_page().choices().into_iter().map(|(_, label)| label).collect();
+    assert_eq!(
+        labels,
+        strings(&["Claude Code's default (most commonly used)", "Opus", "Sonnet", "Haiku"])
+    );
+    assert_eq!(window.model_page().picked(), "");
+
+    window.on_model_page(|page| page.pick_model("sonnet"));
+    window.save_model();
+
+    assert_eq!(*window.desktop.saved.borrow(), Some(saved(Provider::Claude, "sonnet", "", "")));
+    assert_eq!(window.panel.model_label(), "sonnet");
+}
+
+#[test]
+fn leaves_an_answer_from_claude_code_that_comes_once_another_provider_is_chosen() {
+    let mut window = start(with_claude(None));
+    choose(&mut window, Provider::Claude);
+    window.on_model_page(|page| page.choose_provider(Provider::OpenRouter));
+
+    window.on_model_page(|page| page.claude_answered(claude_ready()));
+    window.on_model_page(|page| page.choose_provider(Provider::Claude));
+
+    assert_eq!(status(&window), "Looking for Claude Code…");
 }
 
 // For Ollama.

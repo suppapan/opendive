@@ -23,7 +23,7 @@ With [Ollama](#models), the model and the voice both run on your computer. Nothi
 - [x] Dry-run, to only see where it would act
 - [x] Ctrl+Shift+Space or the tray icon to call it
 - [x] Shows what a goal cost, when the provider says
-- [x] ChatGPT plan, OpenRouter, OpenAI, Ollama, or any server with the same chat API
+- [x] ChatGPT plan, Claude plan, OpenRouter, OpenAI, Ollama, or any server with the same chat API
 
 The Yes check reads the English names of buttons, fields and windows, so it can miss some. Watch what it does.
 
@@ -50,6 +50,7 @@ Press **Add a model** and pick one that can read a picture.
 | Connection | Set up | Your goal and screen go to | Your voice |
 | --- | --- | --- | --- |
 | ChatGPT plan | `npm i -g @openai/codex`, then `codex login` | OpenAI, through Codex | Stays on your computer |
+| Claude plan | `npm i -g @anthropic-ai/claude-code`, then `claude auth login` | Anthropic, through Claude Code | Stays on your computer |
 | OpenRouter or OpenAI | Paste your key | That provider | That provider |
 | Ollama | Pick a model, such as `qwen3-vl:4b` | Stays on your computer | Stays on your computer |
 | Server | Its address and model | That address | That address, or stays on your computer |

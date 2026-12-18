@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 pub use opendive_core::{Display, Ending, Mode, Point, Size, Spot, Step};
+pub use opendive_model::claude::State as ClaudeState;
 pub use opendive_model::codex::{Offered, State as CodexState};
 pub use opendive_model::ollama::State as OllamaState;
 pub use opendive_model::{Provider, Spent};
@@ -118,6 +119,8 @@ pub enum Message {
     Newer(Option<String>),
     /// The answer to [`Desktop::ask_codex`].
     Codex(CodexState),
+    /// The answer to [`Desktop::ask_claude`].
+    Claude(ClaudeState),
     /// The answer to [`Desktop::ask_ollama`].
     Ollama(OllamaState),
     /// The answer to [`Desktop::get_voice`]: whether the voice file came, false when it was cancelled.
@@ -142,6 +145,8 @@ pub trait Desktop {
     fn forget_settings(&self) -> Result<(), String>;
     /// Asks the Codex on this computer who is signed in. Answered with [`Message::Codex`].
     fn ask_codex(&self);
+    /// Asks the Claude Code on this computer who is signed in. Answered with [`Message::Claude`].
+    fn ask_claude(&self);
     /// Asks the Ollama on this computer which of its models read pictures. Answered with
     /// [`Message::Ollama`].
     fn ask_ollama(&self);

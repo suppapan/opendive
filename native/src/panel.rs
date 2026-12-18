@@ -449,6 +449,11 @@ impl Panel {
                     page.codex_answered(state);
                 }
             }
+            Message::Claude(state) => {
+                if let Some(page) = self.model_settings.as_mut() {
+                    page.claude_answered(state);
+                }
+            }
             Message::Ollama(state) => {
                 if let Some(page) = self.model_settings.as_mut() {
                     page.ollama_answered(state);

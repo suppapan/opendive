@@ -1,4 +1,4 @@
-//! The models offered by name for the providers that take a key. Codex and Ollama list their own,
+//! The models offered by name for the providers that take a key. Codex, Claude Code and Ollama list their own,
 //! and a server's model is written by hand.
 
 use crate::desktop::{Offered, Provider};
@@ -26,7 +26,7 @@ pub fn models(provider: Provider) -> Option<Vec<Offered>> {
             ("gpt-6.1-terra", "GPT-6.1 Terra"),
             ("gpt-6-luna", "GPT-6 Luna"),
         ],
-        Provider::ChatGpt | Provider::Ollama | Provider::Other => return None,
+        Provider::ChatGpt | Provider::Claude | Provider::Ollama | Provider::Other => return None,
     };
     Some(
         listed

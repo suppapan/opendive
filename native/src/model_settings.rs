@@ -1,19 +1,21 @@
 //! Which model to ask, and the key for it: the provider, its key and, for those who want another than
-//! the usual one, the model. The key is saved on this computer and never shown again. A ChatGPT
-//! subscription and Ollama have no key: in its place is whether Codex, or Ollama, is ready. A server of
+//! the usual one, the model. The key is saved on this computer and never shown again. A ChatGPT or
+//! Claude subscription and Ollama have no key: in its place is whether Codex, Claude Code, or Ollama,
+//! is ready. A server of
 //! one's own has an address, and a key only if it wants one.
 
 use std::rc::Rc;
 
-use crate::desktop::{Change, CodexState, Desktop, Offered, OllamaState, Provider, Saved, message_of};
+use crate::desktop::{Change, ClaudeState, CodexState, Desktop, Offered, OllamaState, Provider, Saved, message_of};
 use crate::models::{is_listed, models, takes_key};
 use crate::spent::spent_text;
 
 /// The providers, in the order they are offered, with what a person calls them.
-pub const PROVIDERS: [(Provider, &str); 5] = [
+pub const PROVIDERS: [(Provider, &str); 6] = [
     (Provider::OpenRouter, "OpenRouter"),
     (Provider::OpenAi, "OpenAI"),
     (Provider::ChatGpt, "ChatGPT"),
+    (Provider::Claude, "Claude"),
     (Provider::Ollama, "Ollama"),
     (Provider::Other, "Server"),
 ];
@@ -36,6 +38,9 @@ pub fn goes_to(provider: Provider) -> &'static str {
         Provider::OpenRouter | Provider::OpenAi => "The key is kept on this computer and sent only to the provider.",
         Provider::ChatGpt => {
             "Tasks and screenshots go to OpenAI through Codex and count toward your plan. Your voice is transcribed on this computer."
+        }
+        Provider::Claude => {
+            "Tasks and screenshots go to Anthropic through Claude Code and count toward your plan. Your voice is transcribed on this computer."
         }
         Provider::Ollama => "Tasks, screenshots and your voice stay on this computer.",
         Provider::Other => {
@@ -81,6 +86,29 @@ pub fn codex_news(state: &CodexState) -> Vec<Said> {
     }
 }
 
+/// What is said of Claude Code.
+pub fn claude_news(state: &ClaudeState) -> Vec<Said> {
+    match state {
+        ClaudeState::Ready { .. } => vec![Said::Text("Signed in to Claude Code with your Claude account. No key needed.")],
+        ClaudeState::Missing => vec![
+            Said::Text("Claude Code isn't installed. Install it and sign in with your Claude account. In a terminal:"),
+            Said::Typed("npm install -g @anthropic-ai/claude-code"),
+            Said::Typed("claude auth login"),
+        ],
+        ClaudeState::SignedOut => vec![
+            Said::Text("Claude Code isn't signed in. Run this in a terminal and sign in with your Claude account:"),
+            Said::Typed("claude auth login"),
+        ],
+        ClaudeState::OtherAccount => vec![
+            Said::Text(
+                "Claude Code is using an API key or another cloud, which is billed by use. To use your Claude plan, run this in a terminal:",
+            ),
+            Said::Typed("claude auth login"),
+        ],
+        ClaudeState::Failed { message } => vec![Said::Failed(message.clone())],
+    }
+}
+
 /// What is said of Ollama.
 pub fn ollama_news(state: &OllamaState) -> Vec<Said> {
     match state {
@@ -120,6 +148,8 @@ pub struct ModelSettings {
     custom: bool,
     /// What Codex said of itself. Nothing while it is asked.
     codex: Option<CodexState>,
+    /// What Claude Code said of itself. Nothing while it is asked.
+    claude: Option<ClaudeState>,
     ollama: Option<OllamaState>,
     /// Everything spent so far, written out.
     spent: String,
@@ -140,6 +170,7 @@ impl ModelSettings {
             address: String::new(),
             custom: false,
             codex: None,
+            claude: None,
             ollama: None,
             spent,
             error: String::new(),
@@ -155,10 +186,12 @@ impl ModelSettings {
         page
     }
 
-    /// Codex or Ollama is asked when it is chosen, and again when the person has done what it needed.
+    /// Codex, Claude Code or Ollama is asked when it is chosen, and again when the person has done
+    /// what it needed.
     fn ask_program(&self) {
         match self.provider {
             Provider::ChatGpt => self.desktop.ask_codex(),
+            Provider::Claude => self.desktop.ask_claude(),
             Provider::Ollama => self.desktop.ask_ollama(),
             _ => {}
         }
@@ -168,6 +201,13 @@ impl ModelSettings {
     pub fn codex_answered(&mut self, state: CodexState) {
         if self.provider == Provider::ChatGpt {
             self.codex = Some(state);
+        }
+    }
+
+    /// Claude Code has answered. An answer for a provider no longer chosen is left.
+    pub fn claude_answered(&mut self, state: ClaudeState) {
+        if self.provider == Provider::Claude {
+            self.claude = Some(state);
         }
     }
 
@@ -199,18 +239,23 @@ impl ModelSettings {
     }
 
     fn listing(&self) -> bool {
-        matches!(self.provider, Provider::ChatGpt | Provider::Ollama)
+        matches!(self.provider, Provider::ChatGpt | Provider::Claude | Provider::Ollama)
     }
 
     fn server(&self) -> bool {
         self.provider == Provider::Other
     }
 
-    /// The models found by Codex or Ollama, once they are ready.
+    /// The models found by Codex, Claude Code or Ollama, once they are ready.
     fn found(&self) -> Vec<Offered> {
         match self.provider {
             Provider::ChatGpt => match &self.codex {
                 Some(CodexState::Ready { models }) => models.clone(),
+                _ => Vec::new(),
+            },
+            // Claude Code's own first one is already its usual one, saved as nothing.
+            Provider::Claude => match &self.claude {
+                Some(ClaudeState::Ready { models }) => models.clone(),
                 _ => Vec::new(),
             },
             Provider::Ollama => match &self.ollama {
@@ -331,7 +376,7 @@ impl ModelSettings {
         self.server()
     }
 
-    /// The program asked, for a ChatGPT subscription or Ollama.
+    /// The program asked, for a ChatGPT or Claude subscription, or Ollama.
     pub fn program(&self) -> Option<Program> {
         match self.provider {
             Provider::ChatGpt => Some(Program {
@@ -341,6 +386,17 @@ impl ModelSettings {
                     .as_ref()
                     .map_or_else(|| vec![Said::Text("Looking for Codex…")], codex_news),
                 check_again: self.codex.as_ref().is_some_and(|state| !matches!(state, CodexState::Ready { .. })),
+            }),
+            Provider::Claude => Some(Program {
+                title: "Claude subscription",
+                said: self
+                    .claude
+                    .as_ref()
+                    .map_or_else(|| vec![Said::Text("Looking for Claude Code…")], claude_news),
+                check_again: self
+                    .claude
+                    .as_ref()
+                    .is_some_and(|state| !matches!(state, ClaudeState::Ready { .. })),
             }),
             Provider::Ollama => Some(Program {
                 title: "On this computer",
@@ -425,6 +481,7 @@ impl ModelSettings {
 
     pub fn check_again(&mut self) {
         self.codex = None;
+        self.claude = None;
         self.ollama = None;
         self.ask_program();
     }

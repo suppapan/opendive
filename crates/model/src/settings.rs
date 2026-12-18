@@ -48,8 +48,8 @@ impl Settings {
     ///
     /// The key is not shown again once it is saved, so an empty `key` keeps the saved one:
     /// the model can be changed without pasting the key again. A key saved for another
-    /// provider, or for a server at another address, is never sent to this one. A ChatGPT
-    /// subscription and Ollama need no key, and one written for them is not kept.
+    /// provider, or for a server at another address, is never sent to this one. A ChatGPT or
+    /// Claude subscription and Ollama need no key, and one written for them is not kept.
     pub fn changed(saved: Option<&Self>, provider: Provider, key: &str, model: &str, address: &str) -> Result<Self, &'static str> {
         let address = match provider {
             Provider::Other => Some(address::checked(address)?),
@@ -59,7 +59,7 @@ impl Settings {
             .filter(|saved| saved.provider == provider && saved.address == address)
             .map(Self::key);
         let key = match (key.trim(), provider) {
-            (_, Provider::ChatGpt | Provider::Ollama) => "",
+            (_, Provider::ChatGpt | Provider::Claude | Provider::Ollama) => "",
             // Many servers of one's own want no key.
             ("", Provider::Other) => kept.unwrap_or_default(),
             ("", _) => kept.ok_or("Paste your key first.")?,

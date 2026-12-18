@@ -55,6 +55,8 @@ pub enum ModelError {
     NotCommands(String),
     #[error("ChatGPT could not answer through Codex: {0}")]
     Codex(String),
+    #[error("Claude could not answer through Claude Code: {0}")]
+    Claude(String),
     #[error("The model was stopped before it answered.")]
     Stopped,
 }

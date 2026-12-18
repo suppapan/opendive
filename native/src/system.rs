@@ -18,7 +18,9 @@ use opendive_core::{
     Agent, Command, Consent, Ending, Error, Event, Executor, FRAME_WIDTH, Mode, Model, ModelError, Phrases, Said, Session, Sound, Step,
     Stop, Written,
 };
-use opendive_model::{ChatModel, CodexModel, Config, OllamaModel, Provider, Settings, SpeechModel, Spent, codex, ollama, update};
+use opendive_model::{
+    ChatModel, ClaudeModel, CodexModel, Config, OllamaModel, Provider, Settings, SpeechModel, Spent, claude, codex, ollama, update,
+};
 use opendive_platform::{Listening, SystemControls, SystemLauncher, SystemScreen};
 use opendive_whisper::{Whisper, download};
 
@@ -43,6 +45,9 @@ const NO_SOUND_FOR: Duration = Duration::from_millis(1500);
 /// What the model is called in the panel when it is the usual one of a ChatGPT subscription,
 /// which only Codex can name.
 const CHATGPT: &str = "ChatGPT";
+
+/// The same for a Claude subscription, whose usual model Claude Code chooses.
+const CLAUDE: &str = "Claude";
 
 /// What the panel is told when opendive's own work broke, as a crash does. The crash is in the log.
 const BROKE: &str = "Something went wrong in Opendive. Details are in the log.";
@@ -270,6 +275,7 @@ impl Desktop for SystemDesktop {
     fn model(&self) -> Result<String, String> {
         match self.desk.saved() {
             Some(settings) if settings.provider == Provider::ChatGpt => Ok(settings.model.unwrap_or_else(|| CHATGPT.to_owned())),
+            Some(settings) if settings.provider == Provider::Claude => Ok(settings.model.unwrap_or_else(|| CLAUDE.to_owned())),
             Some(settings) if settings.provider == Provider::Ollama => Ok(settings.model.unwrap_or_default()),
             saved => config(saved.as_ref()).map(|config| config.model),
         }
@@ -305,6 +311,11 @@ impl Desktop for SystemDesktop {
     /// Codex is started to be asked, which takes a moment.
     fn ask_codex(&self) {
         self.on_a_thread(|_| Message::Codex(codex::state()), |_| Message::Codex(codex::State::Missing));
+    }
+
+    /// Claude Code is started to be asked, which takes a moment.
+    fn ask_claude(&self) {
+        self.on_a_thread(|_| Message::Claude(claude::state()), |_| Message::Claude(claude::State::Missing));
     }
 
     fn ask_ollama(&self) {
@@ -481,6 +492,9 @@ impl Desk {
             Some(settings) if settings.provider == Provider::ChatGpt => {
                 Box::new(CodexModel::installed(settings.model).with_stop(self.stop.clone()))
             }
+            Some(settings) if settings.provider == Provider::Claude => {
+                Box::new(ClaudeModel::installed(settings.model).with_stop(self.stop.clone()))
+            }
             Some(settings) if settings.provider == Provider::Ollama => Box::new(OllamaModel::installed(settings.model.unwrap_or_default())),
             saved => {
                 let config = config(saved.as_ref()).map_err(|missing| {
@@ -592,7 +606,7 @@ impl Desk {
     /// one on this computer is needed and has not been downloaded.
     fn writer(&self, languages: &[String]) -> Result<Option<Writer>, String> {
         let saved = self.saved();
-        if let Some(Provider::ChatGpt | Provider::Ollama) = saved.as_ref().map(|settings| settings.provider) {
+        if let Some(Provider::ChatGpt | Provider::Claude | Provider::Ollama) = saved.as_ref().map(|settings| settings.provider) {
             return Ok(self.own_writer(languages));
         }
         let unheard = |error: ModelError| failed("writing down speech", &error.into());

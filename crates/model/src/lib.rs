@@ -5,7 +5,8 @@
 //! which models and which key come from [`Config`]. The network is the [`Transport`] trait, so
 //! tests never use it.
 //!
-//! The other way to a model is a ChatGPT subscription, through the person's own Codex: [`codex`].
+//! The other ways to a model are a ChatGPT subscription, through the person's own Codex: [`codex`],
+//! and a Claude subscription, through the person's own Claude Code: [`claude`].
 //! And models can run on this computer, through the person's own Ollama: [`ollama`].
 //!
 //! The one other thing asked over the network is whether a newer version of the app is out:
@@ -13,6 +14,7 @@
 
 mod address;
 mod chat;
+pub mod claude;
 pub mod codex;
 mod config;
 pub mod fakes;
@@ -25,6 +27,7 @@ mod transport;
 pub mod update;
 
 pub use chat::ChatModel;
+pub use claude::ClaudeModel;
 pub use codex::CodexModel;
 pub use config::{Config, Provider};
 pub use ollama::OllamaModel;

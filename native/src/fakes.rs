@@ -12,7 +12,7 @@ use std::sync::Arc;
 use opendive_core::{Ending, Mode, Place, Point, Spot, Step, Written};
 
 use crate::desktop::{
-    Change, CodexState, Desktop, Display, Message, OllamaState, Opening, Progress, Provider, Saved, Shot, Size, Spent, Summon,
+    Change, ClaudeState, CodexState, Desktop, Display, Message, OllamaState, Opening, Progress, Provider, Saved, Shot, Size, Spent, Summon,
 };
 
 /// A 1280×720 picture of a 1920×1080 screen. Its JPEG is a stand-in: tests never hold a real one.
@@ -93,6 +93,8 @@ pub struct FakeDesktop {
     pub saved_key: RefCell<String>,
     /// What Codex says of itself. Nothing while it has not answered: then it never does.
     pub codex: RefCell<Option<CodexState>>,
+    /// What Claude Code says of itself. Nothing while it has not answered: then it never does.
+    pub claude: RefCell<Option<ClaudeState>>,
     pub ollama: RefCell<OllamaState>,
     /// The version that came after this one. Empty when this is the newest.
     pub newer: RefCell<String>,
@@ -126,6 +128,7 @@ impl Default for FakeDesktop {
             saved: RefCell::default(),
             saved_key: RefCell::default(),
             codex: RefCell::new(Some(CodexState::Missing)),
+            claude: RefCell::new(Some(ClaudeState::Missing)),
             ollama: RefCell::new(OllamaState::Missing),
             newer: RefCell::default(),
             total: Cell::default(),
@@ -265,7 +268,7 @@ impl Desktop for FakeDesktop {
         if !refusal.is_empty() {
             return Err(refusal);
         }
-        if matches!(change.provider, Provider::ChatGpt | Provider::Ollama) {
+        if matches!(change.provider, Provider::ChatGpt | Provider::Claude | Provider::Ollama) {
             self.saved_key.borrow_mut().clear();
             *self.saved.borrow_mut() = Some(Saved {
                 provider: change.provider,
@@ -325,6 +328,13 @@ impl Desktop for FakeDesktop {
         self.request("codexState");
         if let Some(state) = self.codex.borrow().clone() {
             self.answer(Message::Codex(state));
+        }
+    }
+
+    fn ask_claude(&self) {
+        self.request("claudeState");
+        if let Some(state) = self.claude.borrow().clone() {
+            self.answer(Message::Claude(state));
         }
     }
 
@@ -451,6 +461,7 @@ pub fn provider_name(provider: Provider) -> &'static str {
         Provider::OpenRouter => "openrouter",
         Provider::OpenAi => "openai",
         Provider::ChatGpt => "chatgpt",
+        Provider::Claude => "claude",
         Provider::Ollama => "ollama",
         Provider::Other => "server",
     }

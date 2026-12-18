@@ -1,5 +1,5 @@
-//! Stand-ins for the network and for Codex. Tests use them: no test calls a real model or spends
-//! real money.
+//! Stand-ins for the network, for Codex and for Claude Code. Tests use them: no test calls a real
+//! model or spends real money.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -186,6 +186,68 @@ impl Wire for FakeCodex {
             if let Some(stop) = &self.stopping {
                 stop.ask();
             }
+        }
+        Ok(())
+    }
+
+    fn receive(&mut self, _wait: Duration) -> Result<Option<Value>, String> {
+        let message = self.unread.lock().expect("the messages not read yet").pop_front();
+        message.map(Some).ok_or_else(|| "the fake has nothing more to say".to_owned())
+    }
+}
+
+/// A Claude Code signed in with a Claude account, started for one turn, which says what it was
+/// given to say once it is asked and keeps every message. A clone is the same Claude Code.
+#[derive(Debug, Clone)]
+pub struct FakeClaude {
+    /// What it tells of once it is asked, in order.
+    pub turn: Vec<Value>,
+    /// Asked to stop as soon as it is asked, as when the person presses Stop during a turn.
+    pub stopping: Option<Stop>,
+    sent: Arc<Mutex<Vec<Value>>>,
+    unread: Arc<Mutex<VecDeque<Value>>>,
+}
+
+impl FakeClaude {
+    /// Writes `reply` as its result.
+    pub fn replying(reply: &str) -> Self {
+        Self::telling(vec![
+            Self::init(),
+            json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": reply }] } }),
+            json!({ "type": "result", "subtype": "success", "is_error": false, "result": reply }),
+        ])
+    }
+
+    /// Tells of these, in order, once it is asked.
+    pub fn telling(turn: Vec<Value>) -> Self {
+        Self {
+            turn,
+            stopping: None,
+            sent: Arc::default(),
+            unread: Arc::default(),
+        }
+    }
+
+    /// What Claude Code says as it starts when it has nothing to act with and is paid by a plan.
+    pub fn init() -> Value {
+        json!({ "type": "system", "subtype": "init", "tools": [], "mcp_servers": [], "apiKeySource": "none" })
+    }
+
+    /// Every message it was sent, in order.
+    pub fn sent(&self) -> Vec<Value> {
+        self.sent.lock().expect("the record of messages").clone()
+    }
+}
+
+impl Wire for FakeClaude {
+    fn send(&mut self, message: &Value) -> Result<(), String> {
+        self.sent.lock().expect("the record of messages").push(message.clone());
+        self.unread
+            .lock()
+            .expect("the messages not read yet")
+            .extend(self.turn.iter().cloned());
+        if let Some(stop) = &self.stopping {
+            stop.ask();
         }
         Ok(())
     }
